@@ -74,7 +74,7 @@ async function student(){
 
 async function teacher(){
  S={grid:JSON.parse(localStorage.grid||"null"),names:JSON.parse(localStorage.names||"{}"),R:null};
- app.innerHTML=`<div class="card"><h2>Accesso docente</h2><p class="note">UID: <code id="uid">…</code><br>Se i salvataggi danno «permesso negato», incolla questo UID nelle regole di Firestore.</p><p id="st"><b>…</b></p></div>
+ app.innerHTML=`<div id="st" style="position:sticky;top:0;z-index:9;background:#fff8e1;border:1px solid #e0c36a;border-radius:8px;padding:10px 14px;margin-bottom:12px"><b>Collegamento in corso…</b></div><div class="card"><h2>Accesso docente</h2><p class="note">UID: <code id="uid">…</code><br>Se i salvataggi danno «permesso negato», incolla questo UID nelle regole di Firestore.</p></div>
  <div class="card"><h2>1 · File di lavoro (restano solo su questo computer)</h2>
  <p>Griglia di correzione (.json): <input type="file" id="gj" accept=".json"></p><p>Elenco nomi (.csv «codice;nome»): <input type="file" id="nf" accept=".csv,.txt"></p></div>
  <div class="card"><h2>2 · Codici studenti</h2><input id="nc" type="number" value="12" min="1" style="width:80px"> <button id="gc">Genera e scarica codici</button><p class="note">Generali una volta sola all’inizio del corso e conserva il file: i codici restano gli stessi per tutte le sessioni.</p></div>
@@ -85,7 +85,6 @@ async function teacher(){
  const dl=(n,t)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download=n;a.click()};
  const sync=async()=>{const c=(await db.doc("cfg/current").get()).data();if(!c)return st("Nessuna sessione creata.");S.sid=c.sid;S.name=c.name;
   st(`Sessione «${c.name}»: ${(await db.doc("sess/"+c.sid).get()).data().open?"APERTA":"chiusa"}`)};
- try{$("#uid").textContent=(await firebase.auth().signInAnonymously()).user.uid;await sync()}catch(x){st("Errore: abilita l’accesso anonimo in Firebase (Authentication).")}
  $("#gj").onchange=async e=>{S.grid=JSON.parse(await e.target.files[0].text());localStorage.grid=JSON.stringify(S.grid);st("Griglia caricata: "+S.grid.blocks.length+" blocchi, "+S.grid.checks.length+" controlli.")};
  $("#nf").onchange=async e=>{const o={};(await e.target.files[0].text()).split(/\r?\n/).forEach(l=>{const[c,n]=l.split(/[;,\t]/);if(c&&n)o[c.trim().toUpperCase()]=n.trim()});S.names=o;localStorage.names=JSON.stringify(o);st(Object.keys(o).length+" nomi caricati (solo su questo computer).")};
  $("#gc").onclick=G(async()=>{const n=+$("#nc").value||0,b=db.batch(),out=[];for(let i=0;i<n;i++){const c=W[Math.random()*W.length|0]+"-"+(1000+Math.random()*9000|0);b.set(db.doc("codes/"+c),{t:Date.now()});out.push(c)}
@@ -112,5 +111,7 @@ async function teacher(){
   add("Dettaglio",[["Codice","Blocco","Cella","Inviato","Atteso","Formula","Punti (0-2)"],...ids.flatMap(x=>R[x].det.map(d=>[x,...d]))]);
   add("Sessione",[["Sessione",S.name],["Data",new Date().toLocaleString("it-IT")],["Soglie giudizio",`OK da ${g.soglie.v*100}%, sufficiente da ${g.soglie.a*100}%`],["Tolleranza esatta (€)",g.tol.abs],["Tolleranza ampia",P(g.tol.wide)]]);
   XLSX.writeFile(wb,"Report_"+S.name.replace(/\W+/g,"_")+".xlsx")}
+ try{$("#uid").textContent=(await firebase.auth().signInAnonymously()).user.uid}catch(x){return st("Errore accesso anonimo: "+x.message)}
+ try{await sync()}catch(x){st("Errore database: "+x.message)}
 }
 </script></body></html>
