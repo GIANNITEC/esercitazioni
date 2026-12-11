@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Esercitazioni Excel</title>
+<style>
+:root{--pine:#1f4d3a;--ink:#1d2b24;--v:#2e9e5b;--a:#f0a030;--r:#d6453d;--n:#b9c2bc}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#f4f7f5}
+header{background:linear-gradient(#1f4d3a,#2f6b50);color:#fff;padding:18px 20px 0}
+header h1{margin:0;font-size:1.3rem}header svg{display:block;width:100%;height:36px;margin-top:8px}
+main{max-width:940px;margin:20px auto;padding:0 16px}
+.card{background:#fff;border:1px solid #d5dfd8;border-radius:10px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:1.1rem;color:var(--pine)}
+input,button{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #9db0a5}
+button{background:var(--pine);color:#fff;border-color:var(--pine);cursor:pointer;margin:2px 4px 2px 0}button.s{background:#fff;color:var(--pine)}
+.d{display:inline-block;width:24px;height:24px;border-radius:50%;background:var(--n);color:#fff;font-size:14px;line-height:24px;text-align:center;font-weight:700}
+.v{background:var(--v)}.a{background:var(--a);color:#222}.r{background:var(--r)}
+table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1px solid #e1e8e3;padding:6px;text-align:center}td:first-child,th:first-child{text-align:left}
+.tw{overflow-x:auto}.row{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eef2ef}.msg{color:#b3261e}.ok{color:#1f7a45}.note{color:#55665d;font-size:.9rem}
+</style></head><body>
+<header><h1>⛰ Esercitazioni Excel</h1><svg viewBox="0 0 600 36" preserveAspectRatio="none"><path d="M0 36L60 14L110 28L190 4L260 30L330 10L400 26L470 8L540 28L600 16V36Z" fill="#f4f7f5"/></svg></header>
+<main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// ===== CONFIGURAZIONE: incolla qui i dati del tuo progetto Firebase =====
+const FB={apiKey:"AIzaSyAyw93sFIFSTFD0-Rlis6kvwDOLRhVMmD8",authDomain:"scostamenti-fatturato.firebaseapp.com",projectId:"scostamenti-fatturato",appId:"1:526267147448:web:591e8bfa4891851f0f004d"};
+const W=["ABETE","LARICE","CIMA","MALGA","BAITA","PINO","CERVO","LINCE","FALCO","CAMOSCIO","STELLA","RIFUGIO"];
+const L={v:["OK","✓"],a:["Sufficiente","~"],r:["Insufficiente","✗"],n:["Nessun invio","–"]};
+const dot=s=>`<span class="d ${s}" title="${L[s][0]}">${L[s][1]}</span>`;
+const pad=n=>String(n).padStart(2,"0"),hm=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
+let S={};
+/*G*/
+const lv=p=>p>=S.grid.soglie.v?"v":p>=S.grid.soglie.a?"a":"r";
+function parse(wb,sheet){const ws=wb.Sheets[sheet];if(!ws)throw Error("Foglio «"+sheet+"» non trovato: non rinominare i fogli.");
+ const o={};for(const a in ws){if(a[0]=="!")continue;const c=ws[a];if(c.t=="n"&&parseInt(a.replace(/\D/g,""))<=40)o[a]=[c.v,c.f?1:0]}return o}
+function grade(cells,g){const D=[];
+ const blocks=g.blocks.map(b=>{const P=g.checks.filter(k=>k.b==b.id).map(k=>{const c=cells[k.c];let p=0,ex=false;
+   if(c){const d=Math.abs(c[0]-k.e);ex=d<=g.tol.abs;if(ex)p=k.f&&!c[1]?1:2;else if(d<=g.tol.wide*Math.abs(k.e))p=1}
+   D.push([b.l,k.c,c?c[0]:"",k.e,c?(c[1]?"sì":"no"):"",p]);return{p,ex}});
+  const m=P.reduce((s,x)=>s+x.p,0)/(2*P.length),s=P.every(x=>x.p==2)?"v":m>=.5?"a":"r",noF=P.some(x=>x.p==1&&x.ex);
+  return{l:b.l,s,m:s=="v"?b.ok:s=="a"?(noF?"Risultati giusti, ma alcune celle non contengono la formula: collega i calcoli ai dati.":"Quasi: c’è uno scarto. "+b.hint):b.hint}});
+ const pct=blocks.reduce((s,b)=>s+{v:1,a:.5,r:0}[b.s],0)/blocks.length;return{blocks,pct,o:lv(pct),det:D}}
+/*E*/
+firebase.initializeApp(FB);const db=firebase.firestore(),$=s=>document.querySelector(s),app=$("#app");
+const say=t=>app.innerHTML=`<div class="card"><p>${t}</p></div>`;
+location.hash=="#docente"?teacher():student();
+
+async function student(){
+ const code=sessionStorage.code;
+ if(!code){app.innerHTML=`<div class="card"><h2>Accedi</h2><p>Inserisci il tuo codice personale.</p><input id="c" placeholder="es. LARICE-4821" autocomplete="off"> <button id="go">Entra</button><p id="e" class="msg"></p></div>`;
+  $("#go").onclick=async()=>{const c=$("#c").value.trim().toUpperCase();if(!c)return;
+   try{if((await db.doc("codes/"+c).get()).exists){sessionStorage.code=c;student()}else $("#e").textContent="Codice non valido."}catch(x){$("#e").textContent="Errore di connessione."}};return}
+ try{
+  const cur=(await db.doc("cfg/current").get()).data();if(!cur)return say("Nessuna esercitazione attiva.");
+  const s=(await db.doc("sess/"+cur.sid).get()).data();
+  if(s.open){
+   app.innerHTML=`<div class="card"><h2>${cur.name}</h2><p>Codice: <b>${code}</b> · <a href="#" id="x">Esci</a></p>
+   <ol><li><a href="${cur.file}" download>Scarica il file Excel</a> e svolgi l’esercizio.</li><li>Salvalo (.xlsx) e caricalo qui sotto. Puoi reinviarlo: vale l’ultimo invio.</li></ol>
+   <input type="file" id="f" accept=".xlsx"><p id="e"></p><p class="note">Il risultato sarà visibile solo quando il docente chiude la sessione.</p></div>`;
+   $("#x").onclick=()=>{delete sessionStorage.code;student()};
+   $("#f").onchange=async e=>{const f=e.target.files[0];if(!f)return;const o=$("#e");o.className="";o.textContent="Invio in corso…";
+    try{const cells=parse(XLSX.read(await f.arrayBuffer(),{type:"array",cellFormula:true}),cur.sheet);
+     await db.doc(`sess/${cur.sid}/subs/${code}`).set({ts:Date.now(),n:firebase.firestore.FieldValue.increment(1),cells},{mergeFields:["ts","n","cells"]});
+     o.className="ok";o.textContent="File ricevuto alle "+hm(Date.now())+". Puoi reinviarlo se vuoi modificarlo."}
+    catch(x){o.className="msg";o.textContent=x.code=="permission-denied"?"Sessione chiusa: invio non possibile.":x.message}}
+  }else{
+   const r=await db.doc("res/"+cur.sid+"_"+code).get();
+   if(!r.exists)return say("Sessione chiusa. Non risulta un tuo invio, oppure il risultato non è ancora stato pubblicato.");
+   const d=r.data();app.innerHTML=`<div class="card"><h2>${cur.name}: il tuo risultato</h2><p>${dot(d.o)} <b>Giudizio complessivo: ${L[d.o][0]}</b></p>
+   ${d.blocks.map(b=>`<div class="row">${dot(b.s)}<div><b>${b.l}</b><br>${b.m}</div></div>`).join("")}</div>`}
+ }catch(x){say("Errore di connessione: riprova.")}
+}
+
+async function teacher(){
+ S={grid:JSON.parse(localStorage.grid||"null"),names:JSON.parse(localStorage.names||"{}"),R:null};
+ app.innerHTML=`<div class="card"><h2>Accesso docente</h2><p class="note">UID: <code id="uid">…</code><br>Se i salvataggi danno «permesso negato», incolla questo UID nelle regole di Firestore.</p><p id="st"><b>…</b></p></div>
+ <div class="card"><h2>1 · File di lavoro (restano solo su questo computer)</h2>
+ <p>Griglia di correzione (.json): <input type="file" id="gj" accept=".json"></p><p>Elenco nomi (.csv «codice;nome»): <input type="file" id="nf" accept=".csv,.txt"></p></div>
+ <div class="card"><h2>2 · Codici studenti</h2><input id="nc" type="number" value="12" min="1" style="width:80px"> <button id="gc">Genera e scarica codici</button><p class="note">Generali una volta sola all’inizio del corso e conserva il file: i codici restano gli stessi per tutte le sessioni.</p></div>
+ <div class="card"><h2>3 · Sessione</h2><input id="nm" placeholder="Nome esercitazione" size="30"> <button id="mk">Crea sessione</button><br>
+ <button id="op" class="s">Apri sessione</button><button id="cl">Chiudi e correggi</button></div>
+ <div class="card"><h2>4 · Risultati</h2><div id="res" class="tw"><p class="note">Compaiono dopo «Chiudi e correggi».</p></div><p id="bt"></p></div>`;
+ const st=t=>$("#st").innerHTML="<b>"+t+"</b>",G=f=>async()=>{try{await f()}catch(x){st(x.code=="permission-denied"?"Permesso negato: controlla l’UID nelle regole.":x.message)}};
+ const dl=(n,t)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download=n;a.click()};
+ const sync=async()=>{const c=(await db.doc("cfg/current").get()).data();if(!c)return st("Nessuna sessione creata.");S.sid=c.sid;S.name=c.name;
+  st(`Sessione «${c.name}»: ${(await db.doc("sess/"+c.sid).get()).data().open?"APERTA":"chiusa"}`)};
+ try{$("#uid").textContent=(await firebase.auth().signInAnonymously()).user.uid;await sync()}catch(x){st("Errore: abilita l’accesso anonimo in Firebase (Authentication).")}
+ $("#gj").onchange=async e=>{S.grid=JSON.parse(await e.target.files[0].text());localStorage.grid=JSON.stringify(S.grid);st("Griglia caricata: "+S.grid.blocks.length+" blocchi, "+S.grid.checks.length+" controlli.")};
+ $("#nf").onchange=async e=>{const o={};(await e.target.files[0].text()).split(/\r?\n/).forEach(l=>{const[c,n]=l.split(/[;,\t]/);if(c&&n)o[c.trim().toUpperCase()]=n.trim()});S.names=o;localStorage.names=JSON.stringify(o);st(Object.keys(o).length+" nomi caricati (solo su questo computer).")};
+ $("#gc").onclick=G(async()=>{const n=+$("#nc").value||0,b=db.batch(),out=[];for(let i=0;i<n;i++){const c=W[Math.random()*W.length|0]+"-"+(1000+Math.random()*9000|0);b.set(db.doc("codes/"+c),{t:Date.now()});out.push(c)}
+  await b.commit();dl("codici.csv","codice;nome\n"+out.map(c=>c+";").join("\n"));st(n+" codici creati e scaricati.")});
+ $("#mk").onclick=G(async()=>{const name=$("#nm").value.trim();if(!name||!S.grid)return st("Carica la griglia e scrivi il nome dell’esercitazione.");
+  const sid="s"+Date.now().toString(36);await db.doc("sess/"+sid).set({name,open:false});await db.doc("cfg/current").set({sid,name,file:S.grid.file,sheet:S.grid.sheet});await sync()});
+ $("#op").onclick=G(async()=>{await db.doc("sess/"+S.sid).update({open:true});await sync()});
+ $("#cl").onclick=G(async()=>{if(!S.grid||!S.sid)return st("Servono griglia e sessione.");await db.doc("sess/"+S.sid).update({open:false});
+  const subs=await db.collection("sess/"+S.sid+"/subs").get(),b=db.batch();S.R={};
+  subs.forEach(d=>{const x=d.data(),g=grade(x.cells,S.grid);S.R[d.id]={...g,n:x.n,ts:x.ts};
+   b.set(db.doc("res/"+S.sid+"_"+d.id),{o:g.o,blocks:g.blocks.map(k=>({l:k.l,s:k.s,m:k.m}))})});
+  await b.commit();await sync();view()});
+ function cls(){const ids=Object.keys(S.R),k=S.grid.blocks.map((_,i)=>{const c={v:0,a:0,r:0};ids.forEach(x=>c[S.R[x].blocks[i].s]++);return c}),
+  pct=ids.reduce((s,x)=>s+S.R[x].pct,0)/ids.length;return{k,pct,o:lv(pct),n:ids.length}}
+ function view(){const ids=Object.keys(S.R).sort();if(!ids.length)return $("#res").innerHTML="<p>Nessun invio ricevuto.</p>";const c=cls();
+  $("#res").innerHTML=`<table><tr><th>Studente</th>${S.grid.blocks.map(b=>`<th>${b.l}</th>`).join("")}<th>Giudizio</th></tr>
+  ${ids.map(x=>`<tr><td>${S.names[x]||x}</td>${S.R[x].blocks.map(b=>`<td>${dot(b.s)}</td>`).join("")}<td>${dot(S.R[x].o)}</td></tr>`).join("")}
+  <tr><th>Classe (${c.n})</th>${c.k.map(k=>`<th><small>${k.v}✓ ${k.a}~ ${k.r}✗</small></th>`).join("")}<th>${dot(c.o)}<br><small>${Math.round(c.pct*100)}%</small></th></tr></table>`;
+  $("#bt").innerHTML=`<button id="rp">Scarica report Excel</button>`;$("#rp").onclick=report}
+ function report(){const g=S.grid,R=S.R,ids=Object.keys(R).sort(),c=cls(),E={v:"🟢 OK",a:"🟠 Sufficiente",r:"🔴 Insufficiente"},wb=XLSX.utils.book_new(),
+  add=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n),P=x=>Math.round(x*100)+"%";
+  add("Studenti",[["Studente","Codice",...g.blocks.map(b=>b.l),"% punteggio","Giudizio","Invii","Ultimo invio"],...ids.map(x=>[S.names[x]||"",x,...R[x].blocks.map(b=>E[b.s]),P(R[x].pct),E[R[x].o],R[x].n,new Date(R[x].ts).toLocaleString("it-IT")])]);
+  add("Classe",[["Blocco","% OK","% Sufficiente","% Insufficiente"],...g.blocks.map((b,i)=>[b.l,...["v","a","r"].map(s=>P(c.k[i][s]/c.n))]),[],["Giudizio medio classe",E[c.o],P(c.pct),"Studenti: "+c.n]]);
+  add("Dettaglio",[["Codice","Blocco","Cella","Inviato","Atteso","Formula","Punti (0-2)"],...ids.flatMap(x=>R[x].det.map(d=>[x,...d]))]);
+  add("Sessione",[["Sessione",S.name],["Data",new Date().toLocaleString("it-IT")],["Soglie giudizio",`OK da ${g.soglie.v*100}%, sufficiente da ${g.soglie.a*100}%`],["Tolleranza esatta (€)",g.tol.abs],["Tolleranza ampia",P(g.tol.wide)]]);
+  XLSX.writeFile(wb,"Report_"+S.name.replace(/\W+/g,"_")+".xlsx")}
+}
+</script></body></html>
